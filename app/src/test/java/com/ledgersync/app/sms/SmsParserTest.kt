@@ -166,6 +166,32 @@ class SmsParserTest {
     @Test fun personalNumberSenderIsIgnored() = skip("+919876543210", "Rs.500.00 debited from A/c XX1234 on 10-11-26.")
     @Test fun normalChatIsIgnored() = skip("VM-HDFCBK", "Dear customer, our branch will remain closed on Monday.")
 
+    // ---------------- false positives that used to leak into the sheet ----------------
+
+    // Telecom / service charge: has an amount and a direction word but no bank sender and no account number.
+    @Test fun telecomChargeIsIgnored() = skip("VK-AIRTEL", "Rs.18.00 charged for your SMS pack renewal. Enjoy unlimited messages!")
+    // GST / tax portal notices mention money but move none from an account.
+    @Test fun gstReturnNoticeIsIgnored() = skip("VM-GSTIND", "Your GSTR-3B for Nov 2026 has been filed successfully. Tax paid Rs 54,000.")
+    @Test fun ewayBillNoticeIsIgnored() = skip("JM-NSDLGS", "E-way bill generated for invoice value Rs 1,20,000. Transporter ID assigned.")
+    // Reward / loyalty points are not money.
+    @Test fun rewardPointsIsIgnored() = skip("VM-HDFCBK", "Congrats! 500 reward points worth Rs.125 credited to your HDFC Bank account XX1234.")
+    // Promotional call-to-action from a bank sender.
+    @Test fun cashbackOfferIsIgnored() = skip("VM-ICICIT", "Flat Rs.200 cashback offer! Shop now with your ICICI Bank card and get rewarded.")
+    // A genuine GST *charge* that debits a named account is a real transaction and must still be captured.
+    @Test fun gstChargeDebitIsKept() {
+        val r = ok("VM-HDFCBK", "GST of Rs.9.00 debited from HDFC Bank A/c XX1234 on 10-11-26 towards SMS charges. Avl bal Rs.4,991.00")
+        assertEquals("DEBIT", r.parsed.type)
+        assertEquals(9.0, r.parsed.amount, 0.001)
+    }
+    // A debit/credit from a recognised bank sender with no masked digits is still anchored by the sender.
+    @Test fun bankSenderWithoutDigitsIsKept() {
+        val r = ok("VM-SBIINB", "Received Rs.2,000.00 via UPI. UPI Ref 631400112233. -SBI")
+        assertEquals("CREDIT", r.parsed.type)
+        assertEquals(2000.0, r.parsed.amount, 0.001)
+    }
+    // No bank sender and no account number anywhere → not a recognisable bank transaction.
+    @Test fun amountWithoutBankOrAccountIsIgnored() = skip("VM-MERCHT", "Payment received Rs.1,500.00 for your order. Thank you for shopping with us!")
+
     // ---------------- dedupe keys ----------------
 
     @Test fun sameSmsOnTwoPhonesGivesSameKey() {

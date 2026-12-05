@@ -40,6 +40,15 @@ object SmsParser {
         Regex("""\b(amount due|amt due|total due|min(imum)?\.? (amt|amount) due|payment due|due date|is due|due on|due by)\b""", IC) to "Bill / due reminder",
         Regex("""\b(pre-?approved|eligible for|apply now|get a loan|loan offer|limited period offer)\b""", IC) to "Promotional message",
         Regex("""\b(mandate|standing instruction|si) (has been |is )?(created|registered|set up|scheduled)\b""", IC) to "Mandate setup (not a transaction)",
+        // Loyalty / reward points and coins move points, not money.
+        Regex("""\b(reward|loyalty|bonus|neu)\s?(point|coin)s?\b""", IC) to "Reward / loyalty points (not money)",
+        Regex("""\bpoints?\s+(credited|earned|added|redeemed|expir)""", IC) to "Reward points update (not money)",
+        // GST / income-tax portal notices. (A real GST *charge* that names the account is NOT matched here and is kept.)
+        Regex("""\b(gstr|e-?way\s?bill|(gst|tax)\s+(return|invoice|filing|filed)|itr[-\s]?v|return\s+(?:has been\s+)?filed successfully)\b""", IC) to "Tax / GST filing notice (not a transaction)",
+        // Statement / summary generated — nothing moved.
+        Regex("""\b(e-?statement|account statement|monthly statement)\b.{0,20}\b(generated|ready|available|sent|attached)\b""", IC) to "Statement notification (not a transaction)",
+        // Promotional calls-to-action that never appear in a genuine debit/credit alert.
+        Regex("""\b(cashback offer|use (promo\s?)?code|shop now|recharge now|download (the\s)?app|click (here|the link)|win (up\s?to|a |rs)|voucher|coupon|register now|activate now)\b""", IC) to "Promotional message",
     )
 
     private val FAILED = Regex("""\b(failed|declined|unsuccessful|rejected|could not be processed)\b""", IC)
@@ -219,6 +228,11 @@ object SmsParser {
      * tracked-account list to maintain — the account is derived straight from the message (bank + the account digits
      * it names), so the sheet can auto-group by "<Bank> ••<last4>". If [accounts] still has entries (e.g. an older
      * tagged setup) a matching one is preferred so its nickname/owner are kept.
+     *
+     * A message is only captured when it (a) survives the reject rules (OTP, promo, points, tax/GST notice,
+     * bill reminder, scheduled/failed), (b) parses as a completed debit/credit, and (c) is anchored to a real
+     * bank — a recognised sender ID or an account/card number in the text. That last rule is what keeps
+     * GST/telecom/merchant/promo SMS out of the sheet.
      */
     fun evaluate(
         sender: String,
@@ -244,6 +258,12 @@ object SmsParser {
                 if (p.accountTokens.isEmpty()) "No account number in message" else "Account ${p.accountTokens.joinToString()} is not in the tracked list", p
             )
         }
+
+        // Capture-all anchor: only log a message tied to a real bank — either a recognised bank sender ID
+        // or an account/card number in the body. GST/tax notices, telecom charges, merchant receipts and
+        // promos carry neither, so they are dropped here; every genuine bank debit/credit still lands.
+        if (p.senderBank == null && p.accountTokens.isEmpty())
+            return ParseResult.Skip("Not a recognisable bank transaction (no bank sender or account number)", p)
         return ParseResult.Ok(p, autoAccount(p))
     }
 
