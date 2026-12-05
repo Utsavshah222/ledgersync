@@ -137,6 +137,7 @@ class Settings private constructor(context: Context) {
             "https://script.google.com/macros/s/AKfycbzVXIBmhyPsPvDZHnAMIUaIuLS7S5mnGqH9AouqSorKAseR4lDKsZPfYjZkkDXs1Kzm/exec",
             "https://script.google.com/macros/s/AKfycbzTRewFI3e3V5LXSP-Sa9jkPmmtZcUpMf20F5q8n54tob11u2M8ZLzJCyX_L6K7i2ft/exec",
             "https://script.google.com/macros/s/AKfycbw62y0KxK45xCsL7kJsuB9b8tqW8PWFfr-NLptxXxd1g0EvPP_u1m6Le6_WGpQNsnsd/exec",
+            "https://script.google.com/macros/s/AKfycbyQq5mSYEUriDrvgySyGpkJDnvs_OsllEaUdhZkfRRjwCft8hAlUG752I2mTisE0q1l5A/exec",
         )
         @Volatile private var instance: Settings? = null
         fun get(context: Context): Settings = instance ?: synchronized(this) {
