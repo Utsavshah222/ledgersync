@@ -30,7 +30,7 @@ android {
         // Pre-filled on every phone so only the secret key has to be entered.
         buildConfigField(
             "String", "DEFAULT_SCRIPT_URL",
-            "\"https://script.google.com/macros/s/AKfycbzyIC_p8xl4fesSiLDG4We8Ss47T9f4I6ztPaIAcHlp3-PULeUQuFoDVrZBcvAXP8LCBg/exec\"",
+            "\"https://script.google.com/macros/s/AKfycbw_4C26Sfbl-TjkewKZ4m0ODsjNu9vpEGzWD81jXddG8aoXYcm91uGISGsRT1YfZ41UMA/exec\"",
         )
     }
 
