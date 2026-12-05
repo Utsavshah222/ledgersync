@@ -264,7 +264,7 @@ fun SettingsScreen(vm: MainViewModel) {
         SectionHeader("Data")
         GlassCard(padding = 6.dp) {
             ActionRow(Icons.Rounded.History, "Re-run setup", "Show the welcome & permission steps again") { s.onboarded = false }
-            ActionRow(Icons.Rounded.DeleteOutline, "Clear history on this phone", "The Google Sheet is not affected", tint = LS.Debit) { confirmClear = true }
+            ActionRow(Icons.Rounded.DeleteOutline, "Start fresh on this phone", "Erase captured entries & cached data. The Google Sheet is not affected.", tint = LS.Debit) { confirmClear = true }
         }
         Spacer(Modifier.height(18.dp))
         Text(
@@ -277,9 +277,9 @@ fun SettingsScreen(vm: MainViewModel) {
         AlertDialog(
             onDismissRequest = { confirmClear = false },
             containerColor = LS.Surface2,
-            title = { Text("Clear local history?") },
-            text = { Text("Removes captured entries from this phone only. Unsynced entries ($pending) will be lost.") },
-            confirmButton = { TextButton({ vm.clearLocal(); confirmClear = false }) { Text("Clear", color = LS.Debit) } },
+            title = { Text("Start fresh on this phone?") },
+            text = { Text("Deletes all captured entries and cached data on this phone and stops past SMS from being re-imported. Unsynced entries ($pending) will be lost. The Google Sheet is not touched.") },
+            confirmButton = { TextButton({ vm.clearLocal(); confirmClear = false }) { Text("Start fresh", color = LS.Debit) } },
             dismissButton = { TextButton({ confirmClear = false }) { Text("Cancel") } },
         )
     }

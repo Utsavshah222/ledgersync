@@ -350,7 +350,27 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun clearLocal() = viewModelScope.launch { dao.clear(); toast("Local history cleared — the sheet is untouched") }
+    /**
+     * Resets THIS phone to a brand-new state: deletes every captured entry, the cached sheet summary and
+     * history pages, and the cached account list, and moves the inbox-scan marker to now so past SMS are
+     * NOT re-imported (and old queued entries can't be pushed to the sheet). Clears the on-screen lists at
+     * once. The Google Sheet itself and the saved connection (URL + key) are left untouched.
+     */
+    fun clearLocal() = viewModelScope.launch {
+        dao.clear()
+        withContext(Dispatchers.IO) { HistoryCache.clear(getApplication()) }
+        settings.summaryJson = null
+        settings.accountsJson = "[]"
+        settings.accountsFetchedAt = 0
+        settings.lastInboxScan = System.currentTimeMillis()
+        settings.lastSyncAt = 0
+        settings.lastSyncError = null
+        _recentShared.value = emptyList()
+        feedJob?.cancel(); feedGen++
+        _feed.value = SheetFeed()
+        localPages.value = 1
+        toast("This phone is reset to a fresh start — the Google Sheet is untouched")
+    }
 
     fun finishOnboarding() {
         settings.onboarded = true
