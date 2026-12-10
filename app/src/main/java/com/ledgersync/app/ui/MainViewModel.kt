@@ -262,6 +262,29 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val _import = MutableStateFlow<ImportState?>(null)
     val importState: StateFlow<ImportState?> = _import.asStateFlow()
 
+    /** Banks that have actually sent a transaction SMS to THIS phone. null = inbox not scanned yet. */
+    private val _detectedBanks = MutableStateFlow<List<String>?>(null)
+    val detectedBanks: StateFlow<List<String>?> = _detectedBanks.asStateFlow()
+    private var detectJob: Job? = null
+
+    /** Scans the inbox for the banks really present on this phone. Runs once unless [force]d (e.g. a re-scan). */
+    fun detectBanks(force: Boolean = false) {
+        if (_detectedBanks.value != null && !force && detectJob?.isActive != true) return
+        if (detectJob?.isActive == true && !force) return
+        detectJob?.cancel()
+        detectJob = viewModelScope.launch {
+            if (force) _detectedBanks.value = null
+            _detectedBanks.value = Ingest.detectBanks(getApplication())
+        }
+    }
+
+    /**
+     * The banks to list in setup & Settings: the ones detected on this phone, plus any the user has already
+     * turned off or renamed (so that saved choice stays visible and reversible). Never the full country list.
+     */
+    fun banksToShow(detected: List<String>): List<String> =
+        (detected + settings.disabledBanks.toList() + settings.bankNicknames.keys.toList()).distinct()
+
     private val _events = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val events = _events.asSharedFlow()
     fun toast(msg: String) { _events.tryEmit(msg) }

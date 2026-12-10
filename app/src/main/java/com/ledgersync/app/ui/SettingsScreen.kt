@@ -43,6 +43,7 @@ import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -52,13 +53,13 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.toMutableStateMap
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -72,7 +73,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
-import com.ledgersync.app.sms.SmsParser
 import kotlinx.coroutines.launch
 
 @Composable
@@ -96,8 +96,9 @@ fun SettingsScreen(vm: MainViewModel) {
     var labBody by remember { mutableStateOf("") }
     var labOut by remember { mutableStateOf("") }
     var confirmClear by remember { mutableStateOf(false) }
-    val bankNames = remember { SmsParser.knownBanks.map { it to s.nicknameFor(it).ifBlank { it } }.toMutableStateMap() }
     val appVersion = remember { runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: "" }
+    LaunchedEffect(Unit) { vm.detectBanks() }
+    val detectedBanks by vm.detectedBanks.collectAsState()
     var batteryOk by remember { mutableStateOf(isIgnoringBattery(ctx)) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { batteryOk = isIgnoringBattery(ctx) }
 
@@ -159,37 +160,52 @@ fun SettingsScreen(vm: MainViewModel) {
         }
 
         // ---------------- Banks ----------------
-        SectionHeader("Banks")
+        SectionHeader("Your banks")
         GlassCard {
-            Text(
-                "Turn a bank off to stop its SMS from being logged to the sheet, and give each bank the name it should show as in the sheet's “Bank” column.",
-                color = LS.Muted, style = MaterialTheme.typography.bodySmall,
-            )
+            Row(verticalAlignment = Alignment.Top) {
+                Text(
+                    "Only the banks that have actually sent transaction SMS to this phone. Turn one off to stop logging it, and give each the name it should show as in the sheet's “Bank” column.",
+                    color = LS.Muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f),
+                )
+                TextButton({ vm.detectBanks(force = true) }) { Text("Re-scan", color = LS.PrimarySoft) }
+            }
+            val banks = detectedBanks?.let { vm.banksToShow(it) } ?: emptyList()
             val off = s.disabledBanks.size
             if (off > 0) {
                 Spacer(Modifier.height(4.dp))
                 Text("$off ${if (off == 1) "bank is" else "banks are"} turned off", color = LS.Amber, style = MaterialTheme.typography.bodySmall)
             }
             Spacer(Modifier.height(6.dp))
-            SmsParser.knownBanks.forEach { b ->
-                val on = s.isBankEnabled(b)
-                Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable { s.setBankEnabled(b, !on) }.padding(vertical = 8.dp, horizontal = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(b, color = if (on) LS.Text else LS.Muted, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-                    Switch(
-                        checked = on, onCheckedChange = { s.setBankEnabled(b, it) },
-                        colors = SwitchDefaults.colors(checkedTrackColor = LS.Primary, checkedThumbColor = Color.White, uncheckedTrackColor = LS.Surface3, uncheckedBorderColor = LS.Stroke),
-                    )
+            when {
+                detectedBanks == null -> Row(Modifier.fillMaxWidth().padding(vertical = 18.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(Modifier.size(20.dp), color = LS.PrimarySoft, strokeWidth = 2.dp)
+                    Spacer(Modifier.width(10.dp))
+                    Text("Checking which banks you have…", color = LS.Muted, style = MaterialTheme.typography.bodySmall)
                 }
-                if (on) {
-                    LsTextField(
-                        bankNames[b] ?: b,
-                        { bankNames[b] = it; s.setBankNickname(b, it.ifBlank { b }) },
-                        "Name in sheet", leading = Icons.Rounded.AccountBalance,
-                    )
-                    Spacer(Modifier.height(8.dp))
+                banks.isEmpty() -> Text(
+                    "No bank transaction SMS on this phone yet. When one arrives it's captured automatically and the bank appears here.",
+                    color = LS.Muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 8.dp),
+                )
+                else -> banks.forEach { b ->
+                    val on = s.isBankEnabled(b)
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable { s.setBankEnabled(b, !on) }.padding(vertical = 8.dp, horizontal = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(b, color = if (on) LS.Text else LS.Muted, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                        Switch(
+                            checked = on, onCheckedChange = { s.setBankEnabled(b, it) },
+                            colors = SwitchDefaults.colors(checkedTrackColor = LS.Primary, checkedThumbColor = Color.White, uncheckedTrackColor = LS.Surface3, uncheckedBorderColor = LS.Stroke),
+                        )
+                    }
+                    if (on) {
+                        LsTextField(
+                            s.nicknameFor(b).ifBlank { b },
+                            { s.setBankNickname(b, it.ifBlank { b }) },
+                            "Name in sheet", leading = Icons.Rounded.AccountBalance,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                    }
                 }
             }
         }

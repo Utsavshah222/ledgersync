@@ -55,6 +55,7 @@ import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.Sms
 import androidx.compose.material.icons.rounded.TableChart
 import androidx.compose.material.icons.rounded.Verified
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -63,6 +64,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -86,7 +88,6 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
-import com.ledgersync.app.sms.SmsParser
 import kotlinx.coroutines.launch
 
 @Composable
@@ -296,45 +297,76 @@ private fun ConnectStep(vm: MainViewModel, onBack: () -> Unit, onNext: () -> Uni
 
 @Composable
 private fun ChooseBanksStep(vm: MainViewModel, onBack: () -> Unit, onNext: () -> Unit) {
-    val banks = remember { SmsParser.knownBanks }
-    val enabled = remember { banks.map { it to vm.settings.isBankEnabled(it) }.toMutableStateMap() }
-    val onCount = enabled.count { it.value }
+    LaunchedEffect(Unit) { vm.detectBanks() }
+    val detected = vm.detectedBanks.collectAsState().value
 
     StepScaffold {
         Spacer(Modifier.height(16.dp))
-        Text("Which banks should sync?", style = MaterialTheme.typography.headlineMedium, color = LS.Text)
+        Text("Your banks", style = MaterialTheme.typography.headlineMedium, color = LS.Text)
         Spacer(Modifier.height(6.dp))
         Text(
-            "Turn on only the banks you want in your sheet. SMS from banks left off is never captured or uploaded — nothing is sent until you finish setup.",
+            "These are the banks that have actually sent transaction SMS to this phone. Turn off any you don't want in your sheet — everything else is captured automatically.",
             color = LS.Muted, style = MaterialTheme.typography.bodyMedium,
         )
         Spacer(Modifier.height(18.dp))
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("$onCount of ${banks.size} on", color = LS.PrimarySoft, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-            TextButton({ banks.forEach { enabled[it] = true } }) { Text("All on", color = LS.PrimarySoft) }
-            TextButton({ banks.forEach { enabled[it] = false } }) { Text("Clear", color = LS.Muted) }
-        }
-        Spacer(Modifier.height(4.dp))
-        banks.forEach { b ->
-            val on = enabled[b] == true
-            Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(LS.Surface)
-                    .clickable { enabled[b] = !on }.padding(vertical = 10.dp, horizontal = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(b, color = if (on) LS.Text else LS.Muted, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-                Switch(
-                    checked = on, onCheckedChange = { enabled[b] = it },
-                    colors = SwitchDefaults.colors(checkedTrackColor = LS.Primary, checkedThumbColor = Color.White, uncheckedTrackColor = LS.Surface3, uncheckedBorderColor = LS.Stroke),
-                )
+
+        when {
+            // Still reading the inbox.
+            detected == null -> {
+                Row(Modifier.fillMaxWidth().padding(vertical = 28.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(Modifier.size(22.dp), color = LS.PrimarySoft, strokeWidth = 2.dp)
+                    Spacer(Modifier.width(12.dp))
+                    Text("Checking which banks you have…", color = LS.Muted, style = MaterialTheme.typography.bodyMedium)
+                }
+                Spacer(Modifier.height(16.dp))
+                PrimaryButton("Continue", enabled = false, icon = Icons.Rounded.ArrowForward, onClick = {})
             }
-            Spacer(Modifier.height(8.dp))
+            // Scanned, but no bank transaction SMS on this phone yet.
+            detected!!.isEmpty() -> {
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(LS.Surface).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.AccountBalance, null, tint = LS.Cyan)
+                    Spacer(Modifier.width(12.dp))
+                    Text(
+                        "No bank transaction SMS found on this phone yet. That's fine — as soon as a bank sends one, it's captured and added to your sheet automatically. There's nothing to pick.",
+                        color = LS.Muted, style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+                Spacer(Modifier.height(20.dp))
+                PrimaryButton("Continue", icon = Icons.Rounded.ArrowForward, onClick = onNext)
+            }
+            // The real banks on this phone.
+            else -> {
+                val banks = detected!!
+                val enabled = remember(banks) { banks.map { it to vm.settings.isBankEnabled(it) }.toMutableStateMap() }
+                val onCount = enabled.count { it.value }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("$onCount of ${banks.size} on", color = LS.PrimarySoft, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                    TextButton({ banks.forEach { enabled[it] = true } }) { Text("All on", color = LS.PrimarySoft) }
+                    TextButton({ banks.forEach { enabled[it] = false } }) { Text("Clear", color = LS.Muted) }
+                }
+                Spacer(Modifier.height(4.dp))
+                banks.forEach { b ->
+                    val on = enabled[b] == true
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(LS.Surface)
+                            .clickable { enabled[b] = !on }.padding(vertical = 10.dp, horizontal = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(b, color = if (on) LS.Text else LS.Muted, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                        Switch(
+                            checked = on, onCheckedChange = { enabled[b] = it },
+                            colors = SwitchDefaults.colors(checkedTrackColor = LS.Primary, checkedThumbColor = Color.White, uncheckedTrackColor = LS.Surface3, uncheckedBorderColor = LS.Stroke),
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
+                }
+                Spacer(Modifier.height(16.dp))
+                PrimaryButton("Continue", enabled = onCount > 0, icon = Icons.Rounded.ArrowForward, onClick = {
+                    banks.forEach { vm.settings.setBankEnabled(it, enabled[it] == true) }
+                    onNext()
+                })
+            }
         }
-        Spacer(Modifier.height(16.dp))
-        PrimaryButton("Continue", enabled = onCount > 0, icon = Icons.Rounded.ArrowForward, onClick = {
-            banks.forEach { vm.settings.setBankEnabled(it, enabled[it] == true) }
-            onNext()
-        })
         Spacer(Modifier.height(8.dp))
         TextButton(onBack, Modifier.align(Alignment.CenterHorizontally)) { Text("Back", color = LS.Muted) }
     }
@@ -342,8 +374,9 @@ private fun ChooseBanksStep(vm: MainViewModel, onBack: () -> Unit, onNext: () ->
 
 @Composable
 private fun NameBanksStep(vm: MainViewModel, onBack: () -> Unit, onNext: () -> Unit) {
-    val banks = remember { SmsParser.knownBanks.filter { vm.settings.isBankEnabled(it) } }
-    val names = remember { banks.map { it to vm.settings.nicknameFor(it).ifBlank { it } }.toMutableStateMap() }
+    val detected by vm.detectedBanks.collectAsState()
+    val banks = remember(detected) { (detected ?: emptyList()).filter { vm.settings.isBankEnabled(it) } }
+    val names = remember(banks) { banks.map { it to vm.settings.nicknameFor(it).ifBlank { it } }.toMutableStateMap() }
 
     StepScaffold {
         Spacer(Modifier.height(16.dp))

@@ -57,6 +57,34 @@ object Ingest {
     fun hasReadSms(ctx: Context) =
         ContextCompat.checkSelfPermission(ctx, Manifest.permission.READ_SMS) == PackageManager.PERMISSION_GRANTED
 
+    /**
+     * Scans the inbox and returns only the banks that have actually sent a real debit/credit SMS to THIS
+     * phone, most-used first. This is what the setup & Settings screens show, so a user only ever picks from
+     * their own banks — never a generic list of every bank in the country. Promos, OTPs and non-bank senders
+     * are ignored (they must survive the same reject rules and parse as a transaction to count).
+     */
+    suspend fun detectBanks(ctx: Context): List<String> =
+        withContext(Dispatchers.IO) {
+            if (!hasReadSms(ctx)) return@withContext emptyList()
+            val settings = Settings.get(ctx)
+            val accounts = settings.accounts
+            val counts = LinkedHashMap<String, Int>()
+            val cols = arrayOf(Telephony.Sms.ADDRESS, Telephony.Sms.BODY)
+            ctx.contentResolver.query(
+                Telephony.Sms.Inbox.CONTENT_URI, cols, null, null, "${Telephony.Sms.DATE} DESC"
+            )?.use { c ->
+                while (c.moveToNext()) {
+                    val sender = c.getString(0) ?: continue
+                    // Cheap gate first: only messages from a recognised bank sender are worth parsing.
+                    val bank = SmsParser.bankFromSender(sender) ?: continue
+                    val body = c.getString(1) ?: continue
+                    if (SmsParser.evaluate(sender, body, accounts, bankSendersOnly = true) is ParseResult.Ok)
+                        counts[bank] = (counts[bank] ?: 0) + 1
+                }
+            }
+            counts.entries.sortedByDescending { it.value }.map { it.key }
+        }
+
     /** Reads the SMS inbox from [fromMillis] onwards. Used for history import and as a safety net. */
     suspend fun scanInbox(ctx: Context, fromMillis: Long, onProgress: (Int, Int) -> Unit = { _, _ -> }): ScanResult =
         withContext(Dispatchers.IO) {
