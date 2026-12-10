@@ -27,11 +27,17 @@ android {
         versionName = (project.findProperty("versionName") as String?) ?: "1.0.0"
         // "owner/repo" used by the in-app update check against GitHub Releases.
         buildConfigField("String", "GITHUB_REPO", "\"${project.findProperty("githubRepo") ?: "Utsavshah222/ledgersync"}\"")
-        // Pre-filled on every phone so only the secret key has to be entered.
+        // Pre-filled on every phone so the app connects to the company sheet out of the box.
         buildConfigField(
             "String", "DEFAULT_SCRIPT_URL",
-            "\"https://script.google.com/macros/s/AKfycbw_4C26Sfbl-TjkewKZ4m0ODsjNu9vpEGzWD81jXddG8aoXYcm91uGISGsRT1YfZ41UMA/exec\"",
+            "\"https://script.google.com/macros/s/AKfycbw91WvM_jGP9pFZkrNplIG2D5J-uHRBcTnOvKb0MLdVaYEmnMYbpPRbq3M-3bGCKyY/exec\"",
         )
+        // Shared secret for that deployment, so no key has to be typed. Injected at build time from the
+        // DEFAULT_SECRET_KEY GitHub Actions secret (or -PdefaultSecretKey locally) — never stored in git.
+        // It still ships inside the APK, so it only gates writes to this one private company sheet.
+        val defaultSecretKey = (project.findProperty("defaultSecretKey") as String?)?.takeIf { it.isNotBlank() }
+            ?: System.getenv("DEFAULT_SECRET_KEY") ?: ""
+        buildConfigField("String", "DEFAULT_SECRET_KEY", "\"$defaultSecretKey\"")
     }
 
     // Two editions, installable side-by-side on the same phone:

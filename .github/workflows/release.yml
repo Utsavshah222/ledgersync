@@ -57,7 +57,10 @@ jobs:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          # Pre-fills the app's sheet secret key so installs connect with nothing to type.
+          DEFAULT_SECRET_KEY: ${{ secrets.DEFAULT_SECRET_KEY }}
         run: |
+          if [ -z "$DEFAULT_SECRET_KEY" ]; then echo "::error::Secret DEFAULT_SECRET_KEY is missing — add it under Settings > Secrets and variables > Actions so the app ships pre-connected"; exit 1; fi
           ./gradlew assembleRelease --no-daemon \
             -PversionName=${{ steps.ver.outputs.name }} \
             -PversionCode=${{ github.run_number }} \

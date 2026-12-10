@@ -23,8 +23,16 @@ class Settings private constructor(context: Context) {
         get() = sp.getString("scriptUrl", null)?.takeIf { it.isNotBlank() && it !in RETIRED_URLS } ?: com.ledgersync.app.BuildConfig.DEFAULT_SCRIPT_URL
         set(v) = sp.edit().putString("scriptUrl", v.trim()).apply()
 
+    /** True when this phone is on the app's built-in deployment (no custom URL, or an old one now retired). */
+    private val usingDefaultUrl: Boolean
+        get() = sp.getString("scriptUrl", null).let { it.isNullOrBlank() || it in RETIRED_URLS }
+
     var secretKey: String
-        get() = sp.getString("secretKey", "") ?: ""
+        // On the built-in deployment, always use the key shipped with the app — this both pre-fills a fresh
+        // install and lets older phones (whose stored key was for a retired deployment) move over cleanly.
+        // A phone pointed at a custom URL keeps the key the user typed for it.
+        get() = if (usingDefaultUrl) com.ledgersync.app.BuildConfig.DEFAULT_SECRET_KEY
+            else sp.getString("secretKey", null)?.takeIf { it.isNotBlank() } ?: com.ledgersync.app.BuildConfig.DEFAULT_SECRET_KEY
         set(v) = sp.edit().putString("secretKey", v.trim()).apply()
 
     var deviceName: String
@@ -139,6 +147,7 @@ class Settings private constructor(context: Context) {
             "https://script.google.com/macros/s/AKfycbw62y0KxK45xCsL7kJsuB9b8tqW8PWFfr-NLptxXxd1g0EvPP_u1m6Le6_WGpQNsnsd/exec",
             "https://script.google.com/macros/s/AKfycbyQq5mSYEUriDrvgySyGpkJDnvs_OsllEaUdhZkfRRjwCft8hAlUG752I2mTisE0q1l5A/exec",
             "https://script.google.com/macros/s/AKfycbzyIC_p8xl4fesSiLDG4We8Ss47T9f4I6ztPaIAcHlp3-PULeUQuFoDVrZBcvAXP8LCBg/exec",
+            "https://script.google.com/macros/s/AKfycbw_4C26Sfbl-TjkewKZ4m0ODsjNu9vpEGzWD81jXddG8aoXYcm91uGISGsRT1YfZ41UMA/exec",
         )
         @Volatile private var instance: Settings? = null
         fun get(context: Context): Settings = instance ?: synchronized(this) {
